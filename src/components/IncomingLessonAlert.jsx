@@ -1,16 +1,41 @@
-import { useState, useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { supabase } from '../lib/supabaseClient'
 
-export default function IncomingLessonAlert({ studentName, subject, duration, preference, onAccept }) {
-  const [countdown, setCountdown] = useState(30)
+export default function IncomingLessonAlert({ lesson, onAccept }) {
+  const [studentName, setStudentName] = useState('Student')
+  const [seconds, setSeconds] = useState(30)
   const audioRef = useRef(null)
 
   useEffect(() => {
+    if (!lesson?.student_id) return
+    supabase.from('profiles').select('full_name')
+      .eq('id', lesson.student_id).single()
+      .then(({ data }) => { if (data?.full_name) setStudentName(data.full_name) })
+  }, [lesson])
+
+  useEffect(() => {
+    if (seconds <= 0) return
+    const t = setInterval(() => setSeconds(s => s - 1), 1000)
+    return () => clearInterval(t)
+  }, [seconds])
+
+  useEffect(() => {
+    // Start playing sound
     try {
       const audio = new Audio('/sounds/incoming.wav')
       audio.loop = true
-      audio.play().catch(()=>{})
       audioRef.current = audio
-    } catch(e) {}
+      audio.play().catch(() => {
+        try {
+          const audio2 = new Audio('/sounds/lesson-alert.wav')
+          audio2.loop = true
+          audioRef.current = audio2
+          audio2.play().catch(() => {})
+        } catch (e) {}
+      })
+    } catch (e) {}
+
+    // Cleanup: stop sound when component unmounts
     return () => {
       if (audioRef.current) {
         audioRef.current.pause()
@@ -21,6 +46,7 @@ export default function IncomingLessonAlert({ studentName, subject, duration, pr
   }, [])
 
   const handleAccept = () => {
+    // Stop sound immediately when accept clicked
     if (audioRef.current) {
       audioRef.current.pause()
       audioRef.current.currentTime = 0
@@ -29,89 +55,72 @@ export default function IncomingLessonAlert({ studentName, subject, duration, pr
     onAccept()
   }
 
-  useEffect(() => {
-    const t = setInterval(() => {
-      setCountdown(c => {
-        if (c <= 1) { clearInterval(t); return 0; }
-        return c - 1;
-      })
-    }, 1000)
-    return () => clearInterval(t)
-  }, [])
-
   return (
-    <>
-      <style>{`
-        @keyframes slideIn {
-          from { transform: translateY(80px); opacity: 0; }
-          to { transform: translateY(0); opacity: 1; }
-        }
-        @keyframes ping {
-          0% { transform: scale(1); opacity: 0.6; }
-          100% { transform: scale(2); opacity: 0; }
-        }
-      `}</style>
-      <div style={{position:'fixed', bottom:'24px', right:'24px', zIndex:9999,
-                   background:'#161C27', border:'2px solid #0EA5A0',
-                   borderRadius:'20px', padding:'24px', width:'300px',
-                   boxShadow:'0 20px 60px rgba(0,0,0,0.6)',
-                   animation:'slideIn 0.4s ease'}}>
-        
-        <div style={{position:'relative', width:'56px', height:'56px',
-                     margin:'0 auto 16px'}}>
-          <div style={{position:'absolute', inset:'-10px', borderRadius:'50%',
-                       border:'2px solid #0EA5A0', opacity:0.5,
-                       animation:'ping 1.2s ease-out infinite'}} />
-          <div style={{width:'56px', height:'56px', borderRadius:'50%',
-                       background:'linear-gradient(135deg,#0EA5A0,#0C8F8A)',
-                       display:'flex', alignItems:'center', justifyContent:'center',
-                       fontSize:'26px'}}>👤</div>
-        </div>
-
-        <p style={{textAlign:'center', color:'#64748B', fontSize:'11px',
-                   marginBottom:'4px', textTransform:'uppercase', letterSpacing:'1px'}}>
-          Incoming Request
+    <div style={{
+      position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)',
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      zIndex: 9999, padding: '20px'
+    }}>
+      <div style={{
+        background: '#FFFFFF', borderRadius: '20px', padding: '32px',
+        maxWidth: '400px', width: '100%', textAlign: 'center',
+        boxShadow: '0 24px 64px rgba(0,0,0,0.4)',
+      }}>
+        <div style={{ fontSize: '56px', marginBottom: '12px' }}>📲</div>
+        <h2 style={{ fontSize: '22px', fontWeight: 700,
+          color: '#0F172A', margin: '0 0 6px 0' }}>
+          Incoming Student!
+        </h2>
+        <p style={{ color: '#64748B', margin: '0 0 16px 0', fontSize: '15px' }}>
+          <strong style={{ color: '#0F172A' }}>{studentName}</strong> wants a lesson
         </p>
-        <h3 style={{textAlign:'center', color:'white', fontSize:'20px',
-                    fontWeight:800, margin:'0 0 4px'}}>
-          {studentName}
-        </h3>
-        <p style={{textAlign:'center', color:'#0EA5A0', fontSize:'13px',
-                   marginBottom:'16px'}}>
-          {subject} • {duration} min
+        <div style={{
+          background: '#F8FAFC', borderRadius: '12px', padding: '14px',
+          marginBottom: '16px', textAlign: 'left'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+            <span style={{ color: '#64748B', fontSize: '13px' }}>📚 Textbook</span>
+            <span style={{ fontWeight: 600, color: '#0F172A', fontSize: '13px' }}>
+              {lesson?.textbook || 'Daily Conversation'}
+            </span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <span style={{ color: '#64748B', fontSize: '13px' }}>⏱ Duration</span>
+            <span style={{ fontWeight: 600, color: '#0F172A', fontSize: '13px' }}>
+              {lesson?.duration || 25} min
+            </span>
+          </div>
+          {lesson?.goal && (
+            <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid #E2E8F0' }}>
+              <p style={{ margin: '0 0 4px 0', color: '#64748B', fontSize: '12px' }}>🎯 Goal:</p>
+              <p style={{ margin: 0, color: '#0F172A', fontSize: '13px', fontStyle: 'italic' }}>
+                "{lesson.goal}"
+              </p>
+            </div>
+          )}
+        </div>
+        <div style={{
+          background: seconds <= 10 ? '#FEF2F2' : '#F0FDFC',
+          borderRadius: '10px', padding: '10px', marginBottom: '16px'
+        }}>
+          <p style={{
+            color: seconds <= 10 ? '#EF4444' : '#0EA5A0',
+            fontWeight: 700, fontSize: '20px', margin: 0
+          }}>⏰ {seconds}s</p>
+        </div>
+        <button onClick={handleAccept} style={{
+          width: '100%', background: '#0EA5A0', color: 'white',
+          border: 'none', borderRadius: '12px', padding: '14px',
+          fontSize: '16px', fontWeight: 700, cursor: 'pointer',
+          boxShadow: '0 4px 16px rgba(14,165,160,0.4)',
+          marginBottom: '8px'
+        }}>
+          ✅ Accept & Join
+        </button>
+        <p style={{ color: '#94A3B8', fontSize: '12px', margin: 0 }}>
+          Auto-declines if not accepted in time
         </p>
-
-        <div style={{background:'rgba(14,165,160,0.1)', borderRadius:'10px',
-                     padding:'12px', marginBottom:'16px', fontSize:'13px', color:'#94A3B8'}}>
-          <p style={{margin:'0 0 4px', fontWeight:600, color:'#0EA5A0'}}>Student Preference:</p>
-          <p style={{margin:0}}>{preference || 'General English Conversation'}</p>
-        </div>
-
-        <div style={{textAlign:'center', marginBottom:'12px'}}>
-          <span style={{fontSize:'32px', fontWeight:800, color:'#F59E0B',
-                        display:'block', lineHeight:1}}>
-            {countdown}s
-          </span>
-          <span style={{color:'#64748B', fontSize:'11px'}}>Auto-decline</span>
-        </div>
-
-        <div style={{height:'3px', background:'#1E2535', borderRadius:'2px',
-                     marginBottom:'16px'}}>
-          <div style={{height:'100%', borderRadius:'2px', background:'#F59E0B',
-                       width:`${(countdown/30)*100}%`,
-                       transition:'width 1s linear'}} />
-        </div>
-
-        <div style={{display:'flex'}}>
-          <button onClick={handleAccept}
-            style={{width:'100%', padding:'14px', borderRadius:'10px', border:'none',
-                    background:'linear-gradient(135deg,#0EA5A0,#0C8F8A)',
-                    color:'white', cursor:'pointer', fontWeight:700,
-                    fontSize:'16px', boxShadow:'0 4px 15px rgba(14,165,160,0.4)'}}>
-            ✓ Accept Lesson
-          </button>
-        </div>
       </div>
-    </>
+    </div>
   )
 }
