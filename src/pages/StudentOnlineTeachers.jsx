@@ -512,7 +512,15 @@ function StudentOnlineTeachers() {
                 </div>
                 <div className="mt-4 flex gap-2">
                   <button
-                    onClick={() => handleRequestTeacher(teacher)}
+                    onClick={() => {
+                      if (teacher.current_lesson_id) {
+                        // Teacher is already online; redirect to their lesson room
+                        window.location.href = `/lesson/${teacher.current_lesson_id}`
+                      } else {
+                        // Teacher is not online; request a new lesson
+                        handleRequestTeacher(teacher)
+                      }
+                    }}
                     disabled={isMatching}
                     className="flex-1 rounded-xl bg-gradient-to-r from-sky-400 to-cyan-400 text-white font-bold px-4 py-2 text-sm shadow-md hover:from-sky-500 hover:to-cyan-500 hover:scale-[1.02] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                   >

@@ -9,7 +9,6 @@ const StudentDashboard = () => {
   
   // State
   const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [selectedLessonNotes, setSelectedLessonNotes] = useState(null)
   const [currentTime, setCurrentTime] = useState(new Date())
   const [isMobile, setIsMobile] = useState(false)
   const [activeTab, setActiveTab] = useState('vocabulary')
@@ -24,39 +23,12 @@ const StudentDashboard = () => {
     avgRating: 4.8
   }
 
-  const mockUpcomingLessons = [
-    { id: 1, teacher: "Sarah Kim", initials: "SK", color: "#0EA5A0", specialty: "Business English", datetime: "Today, 3:00 PM", duration: 25, status: "confirmed", timeUntil: "2h 14m" },
-    { id: 2, teacher: "James Okafor", initials: "JO", color: "#0C8F8A", specialty: "IELTS Prep", datetime: "Tomorrow, 10:00 AM", duration: 25, status: "confirmed", timeUntil: "1d 5h 30m" }
-  ]
-
-  const mockRecentLessons = [
-    { id: 1, teacher: "Sarah Kim", initials: "SK", color: "#0EA5A0", date: "Mar 7, 2025", duration: 25, topic: "Business Email Writing", rating: 5 },
-    { id: 2, teacher: "Amina Rossi", initials: "AR", color: "#F59E0B", date: "Mar 5, 2025", duration: 25, topic: "Casual Conversation", rating: 5 },
-    { id: 3, teacher: "James Okafor", initials: "JO", color: "#0C8F8A", date: "Mar 3, 2025", duration: 25, topic: "IELTS Reading Strategies", rating: 4 }
-  ]
-
-  const mockFavoriteTeachers = [
-    { id: 1, name: "Sarah Kim", initials: "SK", color: "#0EA5A0", specialty: "Business English", status: "online" },
-    { id: 2, name: "James Okafor", initials: "JO", color: "#0C8F8A", specialty: "IELTS Prep", status: "available" },
-    { id: 3, name: "Amina Rossi", initials: "AR", color: "#F59E0B", specialty: "Conversation", status: "offline" }
-  ]
+  const mockUpcomingLessons = []
+  const mockRecentLessons = []
+  const mockFavoriteTeachers = []
 
   const mockWeeklyActivity = { Mon: 1, Tue: 2, Wed: 0, Thu: 1, Fri: 2, Sat: 1, Sun: 0 }
   const mockSkills = { speaking: 75, grammar: 62, vocabulary: 80 }
-
-  const mockLessonNotes = {
-    vocabulary: [
-      { word: "Leverage", definition: "To use something to maximum advantage" },
-      { word: "Synergy", definition: "Combined effort greater than individual parts" },
-      { word: "Stakeholder", definition: "A person with interest in a project or business" }
-    ],
-    grammarPoints: [
-      "Present Perfect vs Past Simple — use Present Perfect for experiences, Past Simple for specific times",
-      "Passive Voice in Business — 'The report was submitted' sounds more professional than 'I submitted the report'"
-    ],
-    teacherFeedback: "Alex showed great improvement in using formal vocabulary today. Focus on connecting ideas with transition phrases like 'Furthermore' and 'In addition to'. Keep practicing!",
-    myNotes: "Remember: leverage = use to full advantage. Practice passive voice in emails this week."
-  }
 
   // Effects
   useEffect(() => {
@@ -89,30 +61,6 @@ const StudentDashboard = () => {
     return "Good evening"
   }
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'online': return '#10B981'
-      case 'available': return '#F59E0B'
-      default: return '#94A3B8'
-    }
-  }
-
-  const getStatusText = (status) => {
-    switch (status) {
-      case 'online': return 'Online Now'
-      case 'available': return 'Available Today'
-      default: return 'Offline'
-    }
-  }
-
-  const openLessonNotes = (lesson) => {
-    setSelectedLessonNotes({ ...lesson, notes: mockLessonNotes })
-  }
-
-  const closeLessonNotes = () => {
-    setSelectedLessonNotes(null)
-  }
-
   const formatDate = (dateString) => {
     const date = new Date(dateString)
     return date.toLocaleDateString('en-US', { 
@@ -132,23 +80,20 @@ const StudentDashboard = () => {
   }
 
   return (
-    <div style={{ display: 'flex', height: '100vh', width: '100vw', background: '#F8FAFC', overflow: 'hidden' }}>
+    <div className="min-h-screen bg-gray-50">
       {/* SIDEBAR */}
-      <aside style={{
-        width: 240, flexShrink: 0, background: 'white',
-        borderRight: '1px solid #E2E8F0', display: 'flex',
-        flexDirection: 'column', height: '100vh',
-        position: 'fixed', top: 0, left: 0, zIndex: 20
-      }}>
+      <aside className={`fixed left-0 top-0 h-full w-64 bg-white border-r border-gray-200 shadow-lg transform transition-transform duration-300 z-50 ${
+        sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+      }`}>
         {/* Logo area */}
-        <div style={{ padding: 24, borderBottom: '1px solid #E2E8F0' }}>
-          <span style={{ fontSize: 20, fontWeight: 800, color: '#0F172A' }}>Prime</span>
-          <span style={{ fontSize: 20, fontWeight: 800, color: '#0EA5A0' }}>Talk</span>
+        <div className="p-6 border-b border-gray-200">
+          <span className="text-xl font-bold text-gray-900">Prime</span>
+          <span className="text-xl font-bold text-teal-500">Talk</span>
         </div>
 
         {/* Navigation */}
-        <nav style={{ flex: 1, padding: '16px 0', overflowY: 'auto' }}>
-            {[
+        <nav className="p-4 space-y-2">
+          {[
             { icon: '🏠', label: 'Dashboard', active: true },
             { icon: '🔍', label: 'Browse Teachers' },
             { icon: '📅', label: 'My Lessons' },
@@ -165,43 +110,34 @@ const StudentDashboard = () => {
                 if (item.label === "Messages") navigate("/student/messages")
                 if (item.label === "Settings") navigate("/student/account")
               }}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 12,
-                padding: '12px 24px', cursor: 'pointer', fontSize: 14,
-                fontWeight: 500, color: item.active ? '#0EA5A0' : '#64748B', 
-                transition: 'all 0.15s',
-                borderLeft: item.active ? '3px solid #0EA5A0' : '3px solid transparent'
-              }}
+              className={`flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors ${
+                item.active ? 'bg-teal-50 text-teal-700' : 'text-gray-600 hover:bg-gray-50'
+              }`}
             >
-              <span style={{ fontSize: 18 }}>{item.icon}</span>
-              <span>{item.label}</span>
+              <span className="text-lg">{item.icon}</span>
+              <span className="font-medium">{item.label}</span>
             </div>
           ))}
         </nav>
 
         {/* User section */}
-        <div style={{ padding: '16px 24px', borderTop: '1px solid #E2E8F0' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{
-              width: 36, height: 36, borderRadius: 18, background: '#0EA5A0',
-              color: 'white', display: 'flex', alignItems: 'center',
-              justifyContent: 'center', fontSize: 14, fontWeight: 700
-            }}>
+        <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-gray-200 bg-white">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 bg-teal-500 rounded-full flex items-center justify-center text-white font-semibold">
               {(user?.user_metadata?.full_name || 'S').split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase()}
             </div>
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 600, color: '#0F172A' }}>{user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Student'}</div>
-              <div style={{ fontSize: 12, color: '#64748B' }}>Student</div>
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold text-gray-900 truncate">
+                {user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Student'}
+              </div>
+              <div className="text-xs text-gray-500">Student</div>
             </div>
             <button 
               onClick={async () => {
                 await supabase.auth.signOut()
                 navigate('/login')
               }}
-              style={{
-                marginLeft: 'auto', background: 'transparent', border: '1px solid #E2E8F0',
-                padding: '8px', borderRadius: 8, color: '#64748B', fontSize: 13, cursor: 'pointer'
-              }}
+              className="p-2 text-gray-400 hover:text-gray-600"
             >
               🔒
             </button>
@@ -210,245 +146,249 @@ const StudentDashboard = () => {
       </aside>
 
       {/* MAIN AREA */}
-      <div style={{ marginLeft: 240, flex: 1, display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
+      <div className={`transition-all duration-300 ${sidebarOpen ? 'ml-64' : 'ml-0'}`}>
         {/* HEADER */}
-        <header style={{
-          height: 64, background: 'white', borderBottom: '1px solid #E2E8F0',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '0 32px', flexShrink: 0
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <button 
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              style={{ display: 'none', padding: 8, background: 'transparent', border: 'none', cursor: 'pointer' }}
-            >
-              ☰
-            </button>
-            <h1 style={{ fontSize: 24, fontWeight: 700, color: '#0F172A' }}>Dashboard</h1>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <span style={{ fontSize: 14, color: '#64748B' }}>{getCurrentDate()}</span>
-            <button style={{ padding: 8, background: 'transparent', border: 'none', cursor: 'pointer', color: '#64748B' }}>🔔</button>
-            <div style={{
-              width: 36, height: 36, borderRadius: 18, background: '#0EA5A0',
-              color: 'white', display: 'flex', alignItems: 'center',
-              justifyContent: 'center', fontSize: 14, fontWeight: 700
-            }}>
-              AJ
+        <header className="bg-white border-b border-gray-200 sticky top-0 z-40">
+          <div className="flex items-center justify-between px-6 py-4">
+            <div className="flex items-center gap-4">
+              {/* Mobile menu button */}
+              <button 
+                onClick={() => setSidebarOpen(!sidebarOpen)}
+                className="md:hidden p-2 text-gray-600 hover:text-gray-900"
+              >
+                ☰
+              </button>
+              <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+            </div>
+            <div className="flex items-center gap-4">
+              <span className="text-sm text-gray-500">{getCurrentDate()}</span>
+              <button className="p-2 text-gray-600 hover:text-gray-900">🔔</button>
+              <div className="w-9 h-9 bg-teal-500 rounded-full flex items-center justify-center text-white font-semibold">
+                {(user?.user_metadata?.full_name || 'S').split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase()}
+              </div>
             </div>
           </div>
         </header>
 
-        {/* MAIN SCROLL AREA */}
-        <main style={{ flex: 1, overflowY: 'auto', padding: 32 }}>
+        {/* MAIN CONTENT */}
+        <main className="p-6">
           {/* WELCOME BANNER */}
-          <div style={{
-            background: 'linear-gradient(135deg, #0EA5A0, #0C8F8A)',
-            borderRadius: 20, padding: '32px 40px', marginBottom: 24,
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between'
-          }}>
-            <div>
-              <h2 style={{ fontSize: 26, fontWeight: 700, color: 'white', marginBottom: 6 }}>
-                {getTimeGreeting()}, {user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Student'} 👋
-              </h2>
-              <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: 15 }}>
-                You have {mockUpcomingLessons.length} upcoming lessons today. Keep up the streak!
-              </p>
+          <div className="bg-gradient-to-r from-teal-500 to-teal-600 rounded-2xl p-6 mb-6 text-white">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-2xl font-bold mb-2">
+                  {getTimeGreeting()}, {user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Student'} 👋
+                </h2>
+                <p className="text-teal-100">
+                  Ready to improve your English? Start with an instant lesson or browse our teachers.
+                </p>
+              </div>
+              <div className="hidden md:block">
+                <div className="text-right">
+                  <div className="text-3xl font-bold">{mockStudent.streak}</div>
+                  <div className="text-teal-100 text-sm">Day Streak</div>
+                </div>
+              </div>
             </div>
-            <button 
-              onClick={() => navigate("/browse", { state: { filter: 'online' } })}
-              style={{
-                background: 'white', color: '#0EA5A0', padding: '12px 24px',
-                borderRadius: 10, fontWeight: 700, fontSize: 15, border: 'none',
-                cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8
-              }}
-            >
-              ⚡ Start Instant Lesson
-            </button>
+          </div>
+
+          {/* PRIMARY ACTIONS */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            {/* Start Instant Lesson */}
+            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+              <div className="flex items-center gap-4 mb-4">
+                <div className="w-12 h-12 bg-gradient-to-r from-teal-500 to-teal-600 rounded-xl flex items-center justify-center">
+                  <span className="text-white text-xl">⚡</span>
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-gray-900">Start Instant Lesson</h3>
+                  <p className="text-gray-600 text-sm">Connect with available teachers right now</p>
+                </div>
+              </div>
+              <button
+                onClick={() => navigate("/student/online-teachers")}
+                className="w-full bg-gradient-to-r from-teal-500 to-teal-600 text-white py-3 px-4 rounded-lg font-semibold hover:from-teal-600 hover:to-teal-700 transition-all"
+              >
+                Find Available Teachers
+              </button>
+            </div>
+
+            {/* Book a Teacher */}
+            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+              <div className="flex items-center gap-4 mb-4">
+                <div className="w-12 h-12 bg-gradient-to-r from-blue-500 to-blue-600 rounded-xl flex items-center justify-center">
+                  <span className="text-white text-xl">📅</span>
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-gray-900">Book a Teacher</h3>
+                  <p className="text-gray-600 text-sm">Schedule lessons in advance</p>
+                </div>
+              </div>
+              <button
+                onClick={() => navigate("/student/book-lesson")}
+                className="w-full bg-gradient-to-r from-blue-500 to-blue-600 text-white py-3 px-4 rounded-lg font-semibold hover:from-blue-600 hover:to-blue-700 transition-all"
+              >
+                Browse All Teachers
+              </button>
+            </div>
           </div>
 
           {/* STATS ROW */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 16, marginBottom: 24 }}>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
             {/* Learning Streak */}
-            <div style={{
-              background: 'white', borderRadius: 16, padding: 20,
-              border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.06)'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-                <div style={{
-                  width: 40, height: 40, borderRadius: 10, background: '#FEF3C7',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 20
-                }}>🔥</div>
-                <span style={{ fontSize: 13, color: '#64748B' }}>Day Streak</span>
+            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+              <div className="flex items-center gap-4 mb-4">
+                <div className="w-12 h-12 bg-yellow-100 rounded-xl flex items-center justify-center">
+                  <span className="text-yellow-600 text-xl">🔥</span>
+                </div>
+                <div>
+                  <div className="text-sm text-gray-600 mb-1">Day Streak</div>
+                  <div className="text-2xl font-bold text-gray-900">{mockStudent.streak}</div>
+                </div>
               </div>
-              <div style={{ fontSize: 28, fontWeight: 800, color: '#0F172A', marginBottom: 4 }}>{mockStudent.streak}</div>
-              <div style={{ fontSize: 12, color: '#10B981', fontWeight: 500 }}>+2 this week</div>
+              <div className="text-green-600 text-sm font-medium">+2 this week</div>
             </div>
 
             {/* Total Lessons */}
-            <div style={{
-              background: 'white', borderRadius: 16, padding: 20,
-              border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.06)'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-                <div style={{
-                  width: 40, height: 40, borderRadius: 10, background: '#CCFBF1',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 20
-                }}>📚</div>
-                <span style={{ fontSize: 13, color: '#64748B' }}>Total Lessons</span>
+            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+              <div className="flex items-center gap-4 mb-4">
+                <div className="w-12 h-12 bg-teal-100 rounded-xl flex items-center justify-center">
+                  <span className="text-teal-600 text-xl">📚</span>
+                </div>
+                <div>
+                  <div className="text-sm text-gray-600 mb-1">Total Lessons</div>
+                  <div className="text-2xl font-bold text-gray-900">{mockStudent.totalLessons}</div>
+                </div>
               </div>
-              <div style={{ fontSize: 28, fontWeight: 800, color: '#0F172A', marginBottom: 4 }}>{mockStudent.totalLessons}</div>
-              <div style={{ fontSize: 12, color: '#10B981', fontWeight: 500 }}>↑ 3 this week</div>
+              <div className="text-green-600 text-sm font-medium">+3 this week</div>
             </div>
 
             {/* Learning Hours */}
-            <div style={{
-              background: 'white', borderRadius: 16, padding: 20,
-              border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.06)'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-                <div style={{
-                  width: 40, height: 40, borderRadius: 10, background: '#EDE9FE',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 20
-                }}>⏱️</div>
-                <span style={{ fontSize: 13, color: '#64748B' }}>Learning Time</span>
+            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+              <div className="flex items-center gap-4 mb-4">
+                <div className="w-12 h-12 bg-indigo-100 rounded-xl flex items-center justify-center">
+                  <span className="text-indigo-600 text-xl">⏱️</span>
+                </div>
+                <div>
+                  <div className="text-sm text-gray-600 mb-1">Learning Time</div>
+                  <div className="text-2xl font-bold text-gray-900">{mockStudent.totalHours}h</div>
+                </div>
               </div>
-              <div style={{ fontSize: 28, fontWeight: 800, color: '#0F172A', marginBottom: 4 }}>{mockStudent.totalHours}h</div>
-              <div style={{ fontSize: 12, color: '#10B981', fontWeight: 500 }}>↑ 1.5h</div>
+              <div className="text-green-600 text-sm font-medium">+1.5h</div>
             </div>
 
             {/* Avg Rating */}
-            <div style={{
-              background: 'white', borderRadius: 16, padding: 20,
-              border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.06)'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-                <div style={{
-                  width: 40, height: 40, borderRadius: 10, background: '#FEF3C7',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 20
-                }}>⭐</div>
-                <span style={{ fontSize: 13, color: '#64748B' }}>Avg Rating</span>
+            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+              <div className="flex items-center gap-4 mb-4">
+                <div className="w-12 h-12 bg-yellow-100 rounded-xl flex items-center justify-center">
+                  <span className="text-yellow-600 text-xl">⭐</span>
+                </div>
+                <div>
+                  <div className="text-sm text-gray-600 mb-1">Avg Rating</div>
+                  <div className="text-2xl font-bold text-gray-900">{mockStudent.avgRating}</div>
+                </div>
               </div>
-              <div style={{ fontSize: 28, fontWeight: 800, color: '#0F172A', marginBottom: 4 }}>{mockStudent.avgRating}</div>
-              <div style={{ fontSize: 12, color: '#10B981', fontWeight: 500 }}>From your reviews</div>
+              <div className="text-green-600 text-sm font-medium">From your reviews</div>
             </div>
           </div>
 
           {/* TWO COLUMN GRID */}
-          <div style={{ display: 'grid', gridTemplateColumns: '3fr 2fr', gap: 24, marginBottom: 24 }}>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             {/* LEFT COLUMN */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+            <div className="lg:col-span-2 space-y-6">
               {/* Upcoming Lessons */}
-              <div style={{
-                background: 'white', borderRadius: 16, padding: 24,
-                border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.06)'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-                  <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0F172A' }}>Upcoming Lessons</h3>
-                  <a href="#" style={{ color: '#0EA5A0', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>View all →</a>
+              <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-semibold text-gray-900">Upcoming Lessons</h3>
+                  <button
+                    onClick={() => navigate('/student/lessons')}
+                    className="text-teal-600 hover:text-teal-700 text-sm font-medium"
+                  >
+                    View all →
+                  </button>
                 </div>
                 
-                <div style={{textAlign:'center', padding:'32px', color:'#64748B'}}>
-                  <div style={{fontSize:'36px', marginBottom:'12px'}}>📅</div>
-                  <p style={{fontWeight:600, color:'#0F172A', marginBottom:'4px'}}>No upcoming lessons</p>
-                  <p style={{fontSize:'13px'}}>Book a lesson to get started!</p>
-                  <button onClick={() => navigate('/student/book-lesson')}
-                    style={{marginTop:'16px', background:'#0EA5A0', color:'white',
-                            border:'none', padding:'10px 24px', borderRadius:'8px',
-                            cursor:'pointer', fontWeight:600, fontSize:'14px'}}>
+                <div className="text-center py-8 text-gray-500">
+                  <div className="text-4xl mb-2">📅</div>
+                  <p className="font-semibold text-gray-900 mb-2">No upcoming lessons</p>
+                  <p className="text-sm">Book a lesson to get started!</p>
+                  <button 
+                    onClick={() => navigate('/student/book-lesson')}
+                    className="mt-4 bg-teal-500 text-white px-4 py-2 rounded-lg font-semibold hover:bg-teal-600"
+                  >
                     Browse Teachers
                   </button>
                 </div>
               </div>
 
               {/* Recent Lessons */}
-              <div style={{
-                background: 'white', borderRadius: 16, padding: 24,
-                border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.06)'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-                  <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0F172A' }}>Recent Lessons</h3>
-                  <a href="#" style={{ color: '#0EA5A0', fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>View all →</a>
+              <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-semibold text-gray-900">Recent Lessons</h3>
+                  <button
+                    onClick={() => navigate('/student/lessons')}
+                    className="text-teal-600 hover:text-teal-700 text-sm font-medium"
+                  >
+                    View all →
+                  </button>
                 </div>
                 
-                <div style={{textAlign:'center', padding:'32px', color:'#64748B'}}>
-                  <div style={{fontSize:'36px', marginBottom:'12px'}}>📚</div>
-                  <p style={{fontWeight:600, color:'#0F172A', marginBottom:'4px'}}>No recent lessons</p>
-                  <p style={{fontSize:'13px'}}>Your lessons will appear here after you complete them</p>
+                <div className="text-center py-8 text-gray-500">
+                  <div className="text-4xl mb-2">📚</div>
+                  <p className="font-semibold text-gray-900 mb-2">No recent lessons</p>
+                  <p className="text-sm">Your lessons will appear here after you complete them</p>
                 </div>
               </div>
             </div>
 
             {/* RIGHT COLUMN */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+            <div className="space-y-6">
               {/* My Teachers */}
-              <div style={{
-                background: 'white', borderRadius: 16, padding: 24,
-                border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.06)'
-              }}>
-                <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', marginBottom: 20 }}>My Teachers</h3>
+              <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+                <h3 className="text-lg font-semibold text-gray-900 mb-4">My Teachers</h3>
                 
-                <div style={{textAlign:'center', padding:'32px', color:'#64748B'}}>
-                  <div style={{fontSize:'36px', marginBottom:'12px'}}>👥</div>
-                  <p style={{fontWeight:600, color:'#0F172A', marginBottom:'4px'}}>No favorite teachers yet</p>
-                  <p style={{fontSize:'13px'}}>Book lessons with teachers to add them here</p>
+                <div className="text-center py-8 text-gray-500">
+                  <div className="text-4xl mb-2">👥</div>
+                  <p className="font-semibold text-gray-900 mb-2">No favorite teachers yet</p>
+                  <p className="text-sm">Book lessons with teachers to add them here</p>
                 </div>
               </div>
 
               {/* Quick Actions */}
-              <div style={{
-                background: 'white', borderRadius: 16, padding: 24,
-                border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.06)'
-              }}>
-                <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', marginBottom: 20 }}>Quick Actions</h3>
+              <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+                <h3 className="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h3>
                 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                  <button style={{
-                    padding: 16, borderRadius: 12, border: '1.5px solid #E2E8F0',
-                    background: 'white', cursor: 'pointer', textAlign: 'center',
-                    transition: 'all 0.15s'
-                  }}>
-                    <div style={{ fontSize: 24, marginBottom: 6 }}>⚡</div>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: '#0F172A' }}>
-                      Instant Lesson
-                    </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <button 
+                    onClick={() => navigate('/student/online-teachers')}
+                    className="p-4 border border-gray-200 rounded-lg hover:border-teal-300 hover:bg-teal-50 transition-all text-left"
+                  >
+                    <div className="text-2xl mb-2">⚡</div>
+                    <div className="font-semibold text-gray-900 text-sm">Instant Lesson</div>
                   </button>
                   
-                  <button style={{
-                    padding: 16, borderRadius: 12, border: '1.5px solid #E2E8F0',
-                    background: 'white', cursor: 'pointer', textAlign: 'center',
-                    transition: 'all 0.15s'
-                  }}>
-                    <div style={{ fontSize: 24, marginBottom: 6 }}>📅</div>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: '#0F172A' }}>
-                      Schedule
-                    </div>
+                  <button 
+                    onClick={() => navigate('/student/book-lesson')}
+                    className="p-4 border border-gray-200 rounded-lg hover:border-blue-300 hover:bg-blue-50 transition-all text-left"
+                  >
+                    <div className="text-2xl mb-2">📅</div>
+                    <div className="font-semibold text-gray-900 text-sm">Schedule</div>
                   </button>
                   
-                  <button style={{
-                    padding: 16, borderRadius: 12, border: '1.5px solid #E2E8F0',
-                    background: 'white', cursor: 'pointer', textAlign: 'center',
-                    transition: 'all 0.15s'
-                  }}>
-                    <div style={{ fontSize: 24, marginBottom: 6 }}>📚</div>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: '#0F172A' }}>
-                      Textbooks
-                    </div>
+                  <button 
+                    onClick={() => navigate('/student/book-lesson')}
+                    className="p-4 border border-gray-200 rounded-lg hover:border-purple-300 hover:bg-purple-50 transition-all text-left"
+                  >
+                    <div className="text-2xl mb-2">📚</div>
+                    <div className="font-semibold text-gray-900 text-sm">Textbooks</div>
                   </button>
                   
-                  <button style={{
-                    padding: 16, borderRadius: 12, border: '1.5px solid #E2E8F0',
-                    background: 'white', cursor: 'pointer', textAlign: 'center',
-                    transition: 'all 0.15s'
-                  }}>
-                    <div style={{ fontSize: 24, marginBottom: 6 }}>📊</div>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: '#0F172A' }}>
-                      Progress
-                    </div>
+                  <button 
+                    onClick={() => navigate('/student/lessons')}
+                    className="p-4 border border-gray-200 rounded-lg hover:border-orange-300 hover:bg-orange-50 transition-all text-left"
+                  >
+                    <div className="text-2xl mb-2">📊</div>
+                    <div className="font-semibold text-gray-900 text-sm">Progress</div>
                   </button>
                 </div>
               </div>
@@ -456,64 +396,57 @@ const StudentDashboard = () => {
           </div>
 
           {/* PROGRESS SECTION */}
-          <div id="progress-section" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-8">
             {/* Weekly Activity */}
-            <div style={{
-              background: 'white', borderRadius: 16, padding: 24,
-              border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.06)'
-            }}>
-              <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', marginBottom: 20 }}>This Week</h3>
+            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">This Week</h3>
               
-              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, height: 80, marginTop: 16 }}>
+              <div className="flex items-end gap-2 h-20 mt-4">
                 {Object.entries(mockWeeklyActivity).map(([day, count], index) => (
-                  <div key={day} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flex: 1 }}>
-                    <div style={{
-                      width: '100%', borderRadius: '4px 4px 0 0',
-                      background: count === 0 ? '#E2E8F0' : '#0EA5A0',
-                      height: Math.max(count * 20, 4)
-                    }}></div>
-                    <span style={{ fontSize: 11, color: '#94A3B8' }}>{day}</span>
+                  <div key={day} className="flex flex-col items-center flex-1">
+                    <div 
+                      className="w-full bg-teal-500 rounded-t"
+                      style={{ height: Math.max(count * 20, 4) }}
+                    ></div>
+                    <span className="text-xs text-gray-500 mt-2">{day}</span>
                   </div>
                 ))}
               </div>
               
-              <div style={{ textAlign: 'center', fontSize: 13, color: '#64748B', marginTop: 16 }}>
+              <div className="text-center text-gray-600 mt-4 text-sm">
                 7 lessons · 3h 45min total
               </div>
             </div>
 
             {/* Level & Progress */}
-            <div style={{
-              background: 'white', borderRadius: 16, padding: 24,
-              border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.06)'
-            }}>
-              <h3 style={{ fontSize: 16, fontWeight: 700, color: '#0F172A', marginBottom: 20 }}>Your Level</h3>
+            <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">Your Level</h3>
               
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <span style={{
-                  padding: '8px 20px', borderRadius: 999, fontSize: 14, fontWeight: 700,
-                  background: '#0EA5A0', color: 'white'
-                }}>
+              <div className="space-y-4">
+                <span className="inline-block px-4 py-2 bg-teal-100 text-teal-800 rounded-full font-semibold text-sm">
                   B2 — Upper Intermediate
                 </span>
                 
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                  <span style={{ fontSize: 13, color: '#64748B' }}>Progress toward C1</span>
-                  <span style={{ fontSize: 13, color: '#0F172A' }}>68%</span>
+                <div className="flex items-center justify-between text-sm text-gray-600 mb-2">
+                  <span>Progress toward C1</span>
+                  <span className="font-medium text-gray-900">68%</span>
                 </div>
-                <div style={{ width: '100%', height: 8, background: '#E2E8F0', borderRadius: 999, marginBottom: 16 }}>
-                  <div style={{ height: '100%', width: '68%', background: '#0EA5A0', borderRadius: 999 }}></div>
+                <div className="w-full bg-gray-200 rounded-full h-2 mb-4">
+                  <div className="bg-teal-500 h-2 rounded-full" style={{ width: '68%' }}></div>
                 </div>
                 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div className="space-y-3">
                   {Object.entries(mockSkills).map(([skill, percentage]) => (
-                    <div key={skill} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: 13, color: '#64748B', textTransform: 'capitalize' }}>{skill}</span>
-                        <span style={{ fontSize: 13, color: '#0F172A' }}>{percentage}%</span>
+                    <div key={skill} className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm text-gray-600 capitalize">{skill}</span>
+                        <span className="text-sm font-medium text-gray-900">{percentage}%</span>
                       </div>
-                      <div style={{ width: '60%', height: 8, background: '#E2E8F0', borderRadius: 999 }}>
-                        <div style={{ height: '100%', width: `${percentage}%`, background: '#0EA5A0', borderRadius: 999 }}></div>
+                      <div className="w-24 bg-gray-200 rounded-full h-2">
+                        <div 
+                          className="bg-teal-500 h-2 rounded-full" 
+                          style={{ width: `${percentage}%` }}
+                        ></div>
                       </div>
                     </div>
                   ))}
@@ -524,124 +457,12 @@ const StudentDashboard = () => {
         </main>
       </div>
 
-      {/* LESSON NOTES MODAL */}
-      {selectedLessonNotes && (
-        <div style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
-          backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center',
-          justifyContent: 'center', zIndex: 50
-        }}>
-          <div style={{
-            background: 'white', borderRadius: 20, width: '90%', maxWidth: 560,
-            maxHeight: '80vh', overflow: 'hidden', display: 'flex', flexDirection: 'column'
-          }}>
-            {/* Header */}
-            <div style={{
-              padding: '20px 24px', borderBottom: '1px solid #E2E8F0',
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between'
-            }}>
-              <div>
-                <h2 style={{ fontSize: 20, fontWeight: 700, color: '#0F172A', marginBottom: 4 }}>
-                  {selectedLessonNotes.topic}
-                </h2>
-                <p style={{ fontSize: 13, color: '#64748B' }}>
-                  with {selectedLessonNotes.teacher} • {formatDate(selectedLessonNotes.date)}
-                </p>
-              </div>
-              <button 
-                onClick={closeLessonNotes}
-                style={{
-                  padding: 8, background: 'transparent', border: 'none',
-                  color: '#64748B', cursor: 'pointer', fontSize: 16
-                }}
-              >
-                ✕
-              </button>
-            </div>
-            
-            {/* Tab bar */}
-            <div style={{ display: 'flex', borderBottom: '1px solid #E2E8F0', padding: '0 24px' }}>
-              {['vocabulary', 'grammar', 'feedback', 'my-notes'].map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setActiveTab(tab)}
-                  style={{
-                    padding: '12px 16px', fontSize: 14, fontWeight: 500, cursor: 'pointer',
-                    borderBottom: activeTab === tab ? '2px solid #0EA5A0' : '2px solid transparent',
-                    color: activeTab === tab ? '#0EA5A0' : '#64748B'
-                  }}
-                >
-                  {tab === 'vocabulary' && 'Vocabulary'}
-                  {tab === 'grammar' && 'Grammar'}
-                  {tab === 'feedback' && 'Feedback'}
-                  {tab === 'my-notes' && 'My Notes'}
-                </button>
-              ))}
-            </div>
-
-            {/* Content area */}
-            <div style={{ padding: 24, overflowY: 'auto', flex: 1 }}>
-              {activeTab === 'vocabulary' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {mockLessonNotes.vocabulary.map((vocab, index) => (
-                    <div key={index} style={{
-                      border: '1px solid #E2E8F0', borderRadius: 12, padding: 16
-                    }}>
-                      <div style={{ fontSize: 16, fontWeight: 600, color: '#0F172A', marginBottom: 8 }}>{vocab.word}</div>
-                      <div style={{ color: '#64748B' }}>{vocab.definition}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {activeTab === 'grammar' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {mockLessonNotes.grammarPoints.map((point, index) => (
-                    <div key={index} style={{
-                      border: '1px solid #E2E8F0', borderRadius: 12, padding: 16
-                    }}>
-                      <div style={{ color: '#0F172A' }}>{point}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {activeTab === 'feedback' && (
-                <div style={{
-                  border: '1px solid #E2E8F0', borderRadius: 12, padding: 16
-                }}>
-                  <div style={{ color: '#0F172A' }}>{mockLessonNotes.teacherFeedback}</div>
-                </div>
-              )}
-
-              {activeTab === 'my-notes' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{
-                    border: '1px solid #E2E8F0', borderRadius: 12, padding: 16
-                  }}>
-                    <div style={{ color: '#0F172A' }}>{mockLessonNotes.myNotes}</div>
-                  </div>
-                  <textarea 
-                    value={mockLessonNotes.myNotes}
-                    onChange={(e) => console.log('Notes updated:', e.target.value)}
-                    style={{
-                      width: '100%', border: '1px solid #E2E8F0', borderRadius: 12,
-                      padding: 16, color: '#0F172A', fontSize: 14, resize: 'vertical'
-                    }}
-                    rows={6}
-                    placeholder="Write your notes here..."
-                  ></textarea>
-                  <button style={{
-                    padding: '12px 20px', background: '#0EA5A0', color: 'white',
-                    borderRadius: 10, fontWeight: 600, border: 'none', cursor: 'pointer'
-                  }}>
-                    Save Notes
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+      {/* Mobile overlay when sidebar is open */}
+      {sidebarOpen && (
+        <div 
+          className="md:hidden fixed inset-0 bg-black bg-opacity-50 z-40"
+          onClick={() => setSidebarOpen(false)}
+        ></div>
       )}
     </div>
   )

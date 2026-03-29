@@ -1,10 +1,9 @@
-import { useState, useEffect } from 'react'
+﻿import React from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/authContext'
 import { supabase } from '../lib/supabaseClient'
-import { acceptLesson } from '../api/lessons/acceptLesson'
 import { startTeacherPresence, stopTeacherPresence } from '../lib/presence'
-import { createDailyToken } from '../lib/daily'
 import IncomingLessonAlert from '../components/IncomingLessonAlert'
 
 export default function TeacherDashboard() {
@@ -13,456 +12,158 @@ export default function TeacherDashboard() {
   const [showIncoming, setShowIncoming] = useState(false)
   const [isOnline, setIsOnline] = useState(false)
   const [incomingLesson, setIncomingLesson] = useState(null)
+  const [upcomingWarning, setUpcomingWarning] = useState(null)
+  const alertAudioRef = useRef(null)
 
-  // Load current online status from Supabase on mount
+  const stopAlertSound = () => {
+    if (alertAudioRef.current) {
+      alertAudioRef.current.pause()
+      alertAudioRef.current.currentTime = 0
+      alertAudioRef.current = null
+    }
+  }
+
   useEffect(() => {
     const loadStatus = async () => {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('status')
-        .eq('id', user.id)
-        .maybeSingle()
-      const online = profile?.status === 'online'
+      const { data: profile } = await supabase.from('profiles').select('status').eq('id', user.id).maybeSingle()
+      const online = profile && profile.status === 'online'
       setIsOnline(online)
-      if (online) {
-        // Resume heartbeat - keep teacher online after reload
-        const heartbeat = setInterval(async () => {
-          await supabase
-            .from('teacher_availability')
-            .upsert({ teacher_id: user.id, updated_at: new Date().toISOString() },
-              { onConflict: 'teacher_id' })
-        }, 10000)
-        window._teacherHeartbeat = heartbeat
-        // Immediate update
-        await supabase
-          .from('teacher_availability')
-          .upsert({ teacher_id: user.id, updated_at: new Date().toISOString() },
-            { onConflict: 'teacher_id' })
-      }
+      if (online) await startTeacherPresence(user.id)
     }
     loadStatus()
-    return () => {
-      if (window._teacherHeartbeat) {
-        clearInterval(window._teacherHeartbeat)
-      }
-    }
   }, [])
 
   useEffect(() => {
     let channel
-    const setupRealtimeAlerts = async () => {
+    const setup = async () => {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
-      channel = supabase
-        .channel('teacher-reservations')
-        .on('postgres_changes', {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'lessons',
-          filter: `teacher_id=eq.${user.id}`
-        }, async (payload) => {
-          const lesson = payload.new
-          // Only trigger alert for sudden lessons
-          if (lesson.source !== 'sudden') return
-          // Get student name
-          let studentName = 'Student'
-          let preference = lesson.textbook || 'General Conversation'
-          try {
-            const { data: profile } = await supabase
-              .from('profiles')
-              .select('full_name, email')
-              .eq('id', lesson.student_id)
-              .single()
-            studentName = profile?.full_name || profile?.email?.split('@')[0] || 'Student'
-          } catch {}
-          setIncomingLesson({ 
-            id: lesson.id, 
-            studentName, 
-            preference,
-            duration: lesson.duration || 25,
-            subject: lesson.textbook || 'English Lesson'
+      channel = supabase.channel('teacher-lesson-alerts')
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'lessons', filter: 'teacher_id=eq.' + user.id },
+          async (payload) => {
+            const lesson = payload.new
+            if (lesson.source !== 'sudden') return
+            const { data: fullLesson } = await supabase.from('lessons').select('*').eq('id', lesson.id).single()
+            setIncomingLesson(fullLesson || lesson)
+            setShowIncoming(true)
+            stopAlertSound()
+            try {
+              const a = new Audio('/sounds/incoming.wav')
+              a.loop = true
+              alertAudioRef.current = a
+              a.play().catch(() => {
+                try {
+                  const a2 = new Audio('/sounds/lesson-alert.wav')
+                  a2.loop = true
+                  alertAudioRef.current = a2
+                  a2.play().catch(() => {})
+                } catch (e) {}
+              })
+            } catch (e) {}
           })
-          setShowIncoming(true)
-          // Play sound
-          try {
-            const audio = new Audio('/sounds/incoming.wav')
-            audio.play().catch(() => {
-              // Fallback: try lesson-alert.wav
-              const audio2 = new Audio('/sounds/lesson-alert.wav')
-              audio2.play().catch(() => {})
-            })
-          } catch (e) {}
-        })
         .subscribe()
     }
-    setupRealtimeAlerts()
+    setup()
     return () => { if (channel) supabase.removeChannel(channel) }
   }, [])
 
   useEffect(() => {
-    const setupRealtimeSubscription = async () => {
+    const check = async () => {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
-
-      // Subscribe to new lessons where this teacher is assigned
-      const channel = supabase
-        .channel('incoming-lessons')
-        .on('postgres_changes', {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'lessons',
-          filter: `teacher_id=eq.${user.id}`,
-        }, (payload) => {
-          const newLesson = payload.new
-          if (newLesson.status === 'waiting') {
-            setIncomingLesson(newLesson)
-            setShowIncoming(true)
-            // Play sound
-            try {
-              const audio = new Audio('/sounds/incoming.wav')
-              audio.play().catch(() => {
-                // Fallback: try lesson-alert.wav
-                const audio2 = new Audio('/sounds/lesson-alert.wav')
-                audio2.play().catch(() => {})
-              })
-            } catch (e) {}
-          }
-        })
-        .subscribe()
-
-      return () => {
-        supabase.removeChannel(channel)
-      }
+      const now = new Date()
+      const in5 = new Date(now.getTime() + 5 * 60 * 1000)
+      const { data } = await supabase.from('lessons').select('id, scheduled_time, textbook, status')
+        .eq('teacher_id', user.id).eq('status', 'active')
+        .gte('scheduled_time', now.toTimeString().slice(0,5))
+        .lte('scheduled_time', in5.toTimeString().slice(0,5)).limit(1)
+      if (data && data.length > 0) setUpcomingWarning(data[0])
     }
-
-    const cleanup = setupRealtimeSubscription()
-    return () => {
-      cleanup.then(fn => fn && fn())
-    }
+    check()
+    const iv = setInterval(check, 60000)
+    return () => clearInterval(iv)
   }, [])
 
   const handleToggleOnline = async () => {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
-    const newStatus = isOnline ? 'offline' : 'online'
-
-    await supabase
-      .from('profiles')
-      .update({ status: newStatus })
-      .eq('id', user.id)
-
-    if (!isOnline) {
-      // Going online - start heartbeat
-      await supabase
-        .from('teacher_availability')
-        .upsert({ teacher_id: user.id, updated_at: new Date().toISOString() },
-          { onConflict: 'teacher_id' })
-      const heartbeat = setInterval(async () => {
-        await supabase
-          .from('teacher_availability')
-          .upsert({ teacher_id: user.id, updated_at: new Date().toISOString() },
-            { onConflict: 'teacher_id' })
-      }, 10000)
-      window._teacherHeartbeat = heartbeat
-    } else {
-      // Going offline - stop heartbeat
-      if (window._teacherHeartbeat) {
-        clearInterval(window._teacherHeartbeat)
-        window._teacherHeartbeat = null
-      }
-      await supabase
-        .from('teacher_availability')
-        .delete()
-        .eq('teacher_id', user.id)
-    }
-    setIsOnline(!isOnline)
+    const next = !isOnline
+    await supabase.from('profiles').update({ status: next ? 'online' : 'offline' }).eq('id', user.id)
+    if (next) { await startTeacherPresence(user.id) } else { await stopTeacherPresence(user.id) }
+    setIsOnline(next)
   }
 
-  const teacherName = user?.user_metadata?.full_name || 'Teacher'
-  const getHour = () => new Date().getHours()
-  const greeting = getHour()<12?'Good morning':getHour()<17?'Good afternoon':'Good evening'
-
-  const [upcomingWarning, setUpcomingWarning] = useState(null)
-
-  useEffect(() => {
-    const checkUpcoming = async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-      const now = new Date()
-      const in5min = new Date(now.getTime() + 5 * 60 * 1000)
-      const nowTime = now.toTimeString().slice(0,5)
-      const in5Time = in5min.toTimeString().slice(0,5)
-      const today = now.toISOString().slice(0,10)
-      const { data } = await supabase
-        .from('lessons')
-        .select('id, scheduled_time, textbook, status')
-        .eq('teacher_id', user.id)
-        .eq('status', 'active')
-        .gte('scheduled_time', nowTime)
-        .lte('scheduled_time', in5Time)
-        .limit(1)
-      if (data && data.length > 0) {
-        setUpcomingWarning(data[0])
-        // Play alert sound
-        try {
-          const audio = new Audio('/sounds/incoming.wav')
-          audio.volume = 0.5
-          audio.play().catch(() => {})
-        } catch {}
-      }
+  const handleAcceptLesson = async () => {
+    if (!incomingLesson) return
+    stopAlertSound()
+    setShowIncoming(false)
+    try {
+      const roomName = incomingLesson.room_name
+      let teacherToken = null
+      try {
+        const { data: { user } } = await supabase.auth.getUser()
+        const resp = await fetch('https://api.daily.co/v1/meeting-tokens', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + import.meta.env.VITE_DAILY_API_KEY },
+          body: JSON.stringify({ properties: { room_name: roomName, is_owner: true, exp: Math.floor(Date.now()/1000) + 7200 } })
+        })
+        const d = await resp.json()
+        teacherToken = d.token
+      } catch (e) { console.warn('Token gen failed:', e) }
+      await supabase.from('lessons').update({ status: 'active', teacher_token: teacherToken }).eq('id', incomingLesson.id)
+      window.location.href = '/lesson/' + incomingLesson.id
+    } catch (e) {
+      console.error('Accept failed:', e)
     }
-    checkUpcoming()
-    const interval = setInterval(checkUpcoming, 60000)
-    return () => clearInterval(interval)
-  }, [])
+  }
+
+  const teacherName = (user && user.user_metadata && user.user_metadata.full_name) ? user.user_metadata.full_name : 'Teacher'
+  const hour = new Date().getHours()
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
 
   return (
-    <div>
-      {/* WELCOME BANNER */}
-      <div style={{borderRadius:'16px', padding:'28px 32px', marginBottom:'24px',
-                   display:'flex', alignItems:'center', justifyContent:'space-between',
-                   background:'linear-gradient(135deg, #0EA5A0, #0C8F8A)',
-                   boxShadow:'0 4px 20px rgba(14,165,160,0.3)'}}>
-        <div>
-          <h2 style={{fontSize:'22px', fontWeight:700, color:'white', marginBottom:'6px'}}>
-            {greeting}, {teacherName.split(' ')[0]} 👋
-          </h2>
-          <p style={{color:'rgba(255,255,255,0.85)', fontSize:'14px'}}>
-            You have 3 lessons scheduled today. Students are waiting!
-          </p>
-        </div>
-        <button 
-  onClick={handleToggleOnline}
-  style={{background:'white', border:'none', 
-          color: isOnline ? '#22C55E' : '#0EA5A0',
-          padding:'12px 24px', borderRadius:'10px', cursor:'pointer',
-          fontWeight:700, fontSize:'14px', whiteSpace:'nowrap',
-          boxShadow: isOnline ? '0 0 0 3px rgba(34,197,94,0.3)' : 'none'}}>
-    {isOnline ? '🟢 Online' : '⚫ Go Online'}
-  </button>
-      </div>
-
-      {/* STATS */}
-      <div style={{display:'grid', gridTemplateColumns:'repeat(4,1fr)',
-                   gap:'16px', marginBottom:'24px'}}>
-        {[
-          {emoji:'💰', label:'This Month', value:'$0', sub:'No earnings yet', bg:'#FEF3C7'},
-          {emoji:'📅', label:'Lessons Today', value:'0', sub:'No lessons today', bg:'#CCFBF1'},
-          {emoji:'👥', label:'Total Students', value:'0', sub:'No students yet', bg:'#EDE9FE'},
-          {emoji:'⭐', label:'Rating', value:'—', sub:'No reviews yet', bg:'#FEF3C7'},
-        ].map(s => (
-          <div key={s.label} style={{background:'white', borderRadius:'16px',
-                                      padding:'20px', border:'1px solid #E2E8F0'}}>
-            <div style={{display:'flex', alignItems:'center', gap:'10px', marginBottom:'12px'}}>
-              <div style={{width:'40px', height:'40px', borderRadius:'10px',
-                           background:s.bg, display:'flex', alignItems:'center',
-                           justifyContent:'center', fontSize:'20px'}}>
-                {s.emoji}
-              </div>
-              <span style={{fontSize:'13px', color:'#64748B'}}>{s.label}</span>
-            </div>
-            <div style={{fontSize:'28px', fontWeight:800, color:'#0F172A'}}>{s.value}</div>
-            <div style={{fontSize:'12px', color:'#0EA5A0', marginTop:'4px'}}>{s.sub}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* TWO COLUMN */}
-      <div style={{display:'grid', gridTemplateColumns:'3fr 2fr', gap:'20px'}}>
-        
-        {/* LEFT */}
-        <div style={{display:'flex', flexDirection:'column', gap:'20px'}}>
-          
-          {/* Today's Schedule */}
-          <div style={{background:'white', borderRadius:'16px',
-                       border:'1px solid #E2E8F0', padding:'24px'}}>
-            <div style={{display:'flex', justifyContent:'space-between',
-                         alignItems:'center', marginBottom:'16px'}}>
-              <h3 style={{fontSize:'16px', fontWeight:700, color:'#0F172A'}}>
-                📅 Today's Schedule
-              </h3>
-              <span style={{color:'#0EA5A0', fontSize:'13px', cursor:'pointer'}}>
-                View all →
-              </span>
-            </div>
-            <div style={{textAlign:'center', padding:'40px 20px', color:'#64748B'}}>
-              <div style={{fontSize:'40px', marginBottom:'12px'}}>📅</div>
-              <p style={{fontSize:'15px', fontWeight:600, color:'#0F172A', marginBottom:'4px'}}>
-                No lessons scheduled yet
-              </p>
-              <p style={{fontSize:'13px'}}>
-                Students will appear here when they book a lesson with you
-              </p>
-            </div>
-          </div>
-
-          {/* Recent Students */}
-          <div style={{background:'white', borderRadius:'16px',
-                       border:'1px solid #E2E8F0', padding:'24px'}}>
-            <h3 style={{fontSize:'16px', fontWeight:700, color:'#0F172A', marginBottom:'16px'}}>
-              👥 Recent Students
-            </h3>
-            <div style={{textAlign:'center', padding:'32px 20px', color:'#64748B'}}>
-              <div style={{fontSize:'36px', marginBottom:'12px'}}>👥</div>
-              <p style={{fontSize:'14px', fontWeight:600, color:'#0F172A', marginBottom:'4px'}}>
-                No students yet
-              </p>
-              <p style={{fontSize:'13px'}}>Your students will appear here after lessons</p>
-            </div>
-          </div>
-        </div>
-
-        {/* RIGHT */}
-        <div style={{display:'flex', flexDirection:'column', gap:'20px'}}>
-
-          {/* Earnings */}
-          <div style={{background:'white', borderRadius:'16px',
-                       border:'1px solid #E2E8F0', padding:'24px'}}>
-            <h3 style={{fontSize:'16px', fontWeight:700, color:'#0F172A', marginBottom:'16px'}}>
-              💰 Earnings
-            </h3>
-            <div style={{fontSize:'32px', fontWeight:800, color:'#0F172A'}}>$1,240</div>
-            <div style={{fontSize:'13px', color:'#0EA5A0', marginBottom:'16px'}}>This month</div>
-            <div style={{textAlign:'center', padding:'20px', color:'#94A3B8', fontSize:'13px'}}>
-              No earnings yet
-            </div>
-            <div style={{display:'flex', justifyContent:'space-between',
-                         fontSize:'10px', color:'#94A3B8', marginBottom:'16px'}}>
-              {['M','T','W','T','F','S','S'].map((d, i) => <span key={i}>{d}</span>)}
-            </div>
-            <button style={{width:'100%', padding:'10px', background:'#0EA5A0',
-                            border:'none', borderRadius:'8px', color:'white',
-                            cursor:'pointer', fontWeight:600, fontSize:'13px'}}>
-              💳 Withdraw
-            </button>
-          </div>
-
-          {/* Availability */}
-          <div style={{background:'white', borderRadius:'16px',
-                       border:'1px solid #E2E8F0', padding:'24px'}}>
-            <h3 style={{fontSize:'16px', fontWeight:700, color:'#0F172A', marginBottom:'16px'}}>
-              🟢 Availability
-            </h3>
-            <div style={{display:'flex', alignItems:'center',
-                         justifyContent:'space-between', marginBottom:'16px',
-                         padding:'12px', background:'#F0FFFE', borderRadius:'10px',
-                         border:'1px solid #0EA5A0'}}>
-              <span style={{fontSize:'13px', fontWeight:600, color:'#0F172A'}}>
-                Accept Instant Lessons
-              </span>
-              <div style={{width:'44px', height:'24px', borderRadius:'12px',
-                           background:'#0EA5A0', position:'relative', cursor:'pointer'}}>
-                <div style={{position:'absolute', right:'3px', top:'3px',
-                              width:'18px', height:'18px', borderRadius:'50%',
-                              background:'white'}} />
-              </div>
-            </div>
-            {['Mon 9am–5pm','Tue 9am–5pm','Wed Off','Thu 9am–5pm','Fri 9am–3pm'].map(d => (
-              <div key={d} style={{display:'flex', justifyContent:'space-between',
-                                    padding:'7px 0', borderBottom:'1px solid #F1F5F9',
-                                    fontSize:'13px', color:'#64748B'}}>
-                <span>{d.split(' ')[0]}</span>
-                <span style={{color: d.includes('Off') ? '#EF4444' : '#0F172A',
-                              fontWeight:500}}>
-                  {d.split(' ').slice(1).join(' ')}
-                </span>
-              </div>
-            ))}
-            <button style={{width:'100%', marginTop:'12px', padding:'8px',
-                            border:'1px solid #E2E8F0', borderRadius:'8px',
-                            background:'white', cursor:'pointer', fontSize:'13px',
-                            color:'#0F172A', fontWeight:500}}>
-              ✏️ Edit Schedule
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {upcomingWarning && (
-        <div style={{
-          background: 'linear-gradient(135deg, #F59E0B, #D97706)',
-          borderRadius: '12px', padding: '16px 20px', marginBottom: '16px',
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-          color: 'white', animation: 'pulse 1s infinite'
-        }}>
-          <div>
-            <p style={{ fontWeight: 700, fontSize: '16px', margin: 0 }}>
-              ⏰ Lesson starting in 5 minutes!
-            </p>
-            <p style={{ fontSize: '13px', margin: '4px 0 0', opacity: 0.9 }}>
-              {upcomingWarning.textbook || 'English Lesson'} at {upcomingWarning.scheduled_time}
-            </p>
-          </div>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
-              onClick={() => window.location.href = `/lesson/${upcomingWarning.id}`}
-              style={{ background: 'white', color: '#D97706', border: 'none',
-                       padding: '8px 16px', borderRadius: '8px', cursor: 'pointer',
-                       fontWeight: 700, fontSize: '13px' }}>
-              Join Now →
-            </button>
-            <button onClick={() => setUpcomingWarning(null)}
-              style={{ background: 'rgba(255,255,255,0.2)', color: 'white', border: 'none',
-                       padding: '8px 12px', borderRadius: '8px', cursor: 'pointer',
-                       fontWeight: 700, fontSize: '13px' }}>
-              ✕
-            </button>
-          </div>
-        </div>
-      )}
-
-      {showIncoming && incomingLesson && (
-        <IncomingLessonAlert
-          lesson={incomingLesson}
-          onAccept={async () => {
-            try {
-              const { data: { user } } = await supabase.auth.getUser()
-              const DAILY_API_KEY = import.meta.env.VITE_DAILY_API_KEY
-              const roomName = incomingLesson.room_name || `lesson-${incomingLesson.id}`
-
-              let teacherToken = null
-              try {
-                const res = await fetch('https://api.daily.co/v1/meeting-tokens', {
-                  method: 'POST',
-                  headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${DAILY_API_KEY}`,
-                  },
-                  body: JSON.stringify({
-                    properties: {
-                      room_name: roomName,
-                      user_id: user.id,
-                      is_owner: true,
-                      exp: Math.floor(Date.now() / 1000) + 7200,
-                    },
-                  }),
-                })
-                const d = await res.json()
-                teacherToken = d.token
-              } catch (e) {
-                console.warn('Teacher token failed:', e)
-              }
-
-              await supabase
-                .from('lessons')
-                .update({
-                  status: 'active',
-                  teacher_token: teacherToken,
-                  room_name: roomName,
-                })
-                .eq('id', incomingLesson.id)
-
-              setShowIncoming(false)
-              setIncomingLesson(null)
-              window.location.href = `/lesson/${incomingLesson.id}`
-            } catch (e) {
-              console.error('Accept failed:', e)
-            }
-          }}
-        />
-      )}
-    </div>
+    React.createElement('div', null,
+      React.createElement('div', { style: { borderRadius: '16px', padding: '28px 32px', marginBottom: '24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'linear-gradient(135deg, #0EA5A0, #0C8F8A)', boxShadow: '0 4px 20px rgba(14,165,160,0.3)' } },
+        React.createElement('div', null,
+          React.createElement('h2', { style: { fontSize: '22px', fontWeight: 700, color: 'white', marginBottom: '6px' } }, greeting + ', ' + teacherName.split(' ')[0] + ' !'),
+          React.createElement('p', { style: { color: 'rgba(255,255,255,0.85)', fontSize: '14px' } }, 'Go online to start accepting students')
+        ),
+        React.createElement('button', { onClick: handleToggleOnline, style: { background: 'white', border: 'none', color: isOnline ? '#22C55E' : '#0EA5A0', padding: '12px 24px', borderRadius: '10px', cursor: 'pointer', fontWeight: 700, fontSize: '14px', whiteSpace: 'nowrap', boxShadow: isOnline ? '0 0 0 3px rgba(34,197,94,0.3)' : 'none' } },
+          isOnline ? 'Online' : 'Go Online'
+        )
+      ),
+      React.createElement('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: '16px', marginBottom: '24px' } },
+        [
+          { emoji: '$', label: 'This Month', value: '', sub: 'No earnings yet', bg: '#FEF3C7' },
+          { emoji: 'Cal', label: 'Lessons Today', value: '0', sub: 'No lessons today', bg: '#CCFBF1' },
+          { emoji: 'Stu', label: 'Total Students', value: '0', sub: 'No students yet', bg: '#EDE9FE' },
+          { emoji: '*', label: 'Rating', value: '--', sub: 'No reviews yet', bg: '#FEF3C7' },
+        ].map(function(s) {
+          return React.createElement('div', { key: s.label, style: { background: 'white', borderRadius: '16px', padding: '20px', border: '1px solid #E2E8F0' } },
+            React.createElement('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' } },
+              React.createElement('div', { style: { width: '40px', height: '40px', borderRadius: '10px', background: s.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', fontWeight: 700 } }, s.emoji),
+              React.createElement('span', { style: { fontSize: '13px', color: '#64748B' } }, s.label)
+            ),
+            React.createElement('div', { style: { fontSize: '28px', fontWeight: 800, color: '#0F172A' } }, s.value),
+            React.createElement('div', { style: { fontSize: '12px', color: '#94A3B8', marginTop: '4px' } }, s.sub)
+          )
+        })
+      ),
+      upcomingWarning && React.createElement('div', { style: { background: 'linear-gradient(135deg, #F59E0B, #D97706)', borderRadius: '12px', padding: '16px 20px', marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'white' } },
+        React.createElement('div', null,
+          React.createElement('p', { style: { fontWeight: 700, fontSize: '16px', margin: 0 } }, 'Lesson starting in 5 minutes!'),
+          React.createElement('p', { style: { fontSize: '13px', margin: '4px 0 0', opacity: 0.9 } }, (upcomingWarning.textbook || 'English Lesson') + ' at ' + upcomingWarning.scheduled_time)
+        ),
+        React.createElement('div', { style: { display: 'flex', gap: '8px' } },
+          React.createElement('button', { onClick: function() { window.location.href = '/lesson/' + upcomingWarning.id }, style: { background: 'white', color: '#D97706', border: 'none', padding: '8px 16px', borderRadius: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '13px' } }, 'Join Now'),
+          React.createElement('button', { onClick: function() { setUpcomingWarning(null) }, style: { background: 'rgba(255,255,255,0.2)', color: 'white', border: 'none', padding: '8px 12px', borderRadius: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '13px' } }, 'X')
+        )
+      ),
+      showIncoming && incomingLesson && React.createElement(IncomingLessonAlert, { lesson: incomingLesson, onAccept: handleAcceptLesson })
+    )
   )
 }
+
+

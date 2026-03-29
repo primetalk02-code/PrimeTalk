@@ -82,20 +82,49 @@ export default function TeacherDashboard() {
   const handleToggleOnline = async () => {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
-    const newStatus = isOnline ? 'offline' : 'online'
-    // Update profiles table
-    await supabase
-      .from('profiles')
-      .update({ status: newStatus })
-      .eq('id', user.id)
+    
     if (!isOnline) {
-      // Going online — start heartbeat
-      await startTeacherPresence(user.id)
+      // Going online — use API route
+      try {
+        const res = await fetch('/api/teacher/go-online', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ teacherId: user.id })
+        });
+        const data = await res.json();
+        
+        if (res.ok) {
+          // Start heartbeat
+          await startTeacherPresence(user.id)
+          setIsOnline(true)
+          // Redirect to the lesson room
+          window.location.href = `/lesson/${data.lessonId}`;
+        } else {
+          console.error('Failed to go online:', data.error);
+        }
+      } catch (err) {
+        console.error('Network error:', err);
+      }
     } else {
-      // Going offline — stop heartbeat
-      await stopTeacherPresence(user.id)
+      // Going offline — use API route
+      try {
+        const res = await fetch('/api/teacher/go-offline', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ teacherId: user.id })
+        });
+        
+        if (res.ok) {
+          // Stop heartbeat
+          await stopTeacherPresence(user.id)
+          setIsOnline(false)
+        } else {
+          console.error('Failed to go offline');
+        }
+      } catch (err) {
+        console.error('Network error:', err);
+      }
     }
-    setIsOnline(!isOnline)
   }
 
   const teacherName = user?.user_metadata?.full_name || 'Teacher'

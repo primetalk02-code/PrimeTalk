@@ -7,6 +7,27 @@ export default function StatusControl({ status, setStatus, availableForReservati
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
   const handleStatusChange = async (newStatus) => {
+    if (newStatus === "online") {
+      try {
+        const res = await fetch('/api/teacher/go-online', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ teacherId })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          // Redirect to the lesson room
+          window.location.href = `/lesson/${data.lessonId}`;
+        } else {
+          console.error('Failed to go online:', data.error);
+          // Optionally show an error message to the teacher
+        }
+      } catch (err) {
+        console.error('Network error:', err);
+      }
+      return;
+    }
+
     setStatus(newStatus);
     await supabase
       .from("teacher_status")

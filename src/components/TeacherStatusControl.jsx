@@ -14,6 +14,30 @@ export default function TeacherStatusControl({ teacherId, status, setStatus, ava
   const handleStatusChange = async (e) => {
     const newStatus = e.target.value;
     setLoading(true);
+    
+    if (newStatus === "online") {
+      try {
+        const res = await fetch('/api/teacher/go-online', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ teacherId })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          // Redirect to the lesson room
+          window.location.href = `/lesson/${data.lessonId}`;
+        } else {
+          console.error('Failed to go online:', data.error);
+          // Optionally show an error message to the teacher
+          setLoading(false);
+        }
+      } catch (err) {
+        console.error('Network error:', err);
+        setLoading(false);
+      }
+      return;
+    }
+
     await supabase
       .from("teacher_status")
       .update({ status: newStatus, updated_at: new Date().toISOString() })

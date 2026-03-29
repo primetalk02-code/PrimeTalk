@@ -10,8 +10,9 @@ import BrowseLessons from './pages/BrowseLessons'
 import TeacherReservations from './pages/TeacherReservations'
 import BookLesson from './pages/BookLesson'
 import LessonDetails from './pages/LessonDetails'
-import LessonRoom from './pages/LessonRoom'
-import VideoLesson from './pages/VideoLesson'
+// OLD COMPONENTS - COMMENTED OUT TO PREVENT ACCIDENTAL USE
+// import LessonRoom from './pages/LessonRoom'
+// import VideoLesson from './pages/VideoLesson'
 import CreateLesson from './pages/CreateLesson'
 import ApplyTeacher from './pages/ApplyTeacher'
 import TeacherDashboard from './pages/TeacherDashboard'
@@ -38,6 +39,9 @@ import ProtectedRoute from './components/ProtectedRoute'
 import TeacherLayout from './components/TeacherLayout'
 import StudentLayout from './components/StudentLayout'
 import './App.css'
+
+// NEW: Import the Native Camp layout lesson component
+import LessonRoom from './pages/LessonRoom'
 
 function App() {
   return (
@@ -73,22 +77,23 @@ function App() {
         <Route path="/textbook" element={<Textbook />} />
         <Route path="/browse-lessons" element={<Navigate to="/student/book-lesson" replace />} />
         <Route path="/lesson-details/:id" element={<LessonDetails />} />
-        <Route path="/lesson" element={<LessonRoom />} />
-        <Route path="/lesson/:roomId" element={<LessonRoom />} />
+        
+        {/* Redirect old lesson route (without param) to dashboard */}
+        <Route path="/lesson" element={<Navigate to="/student/dashboard" replace />} />
+        
+        {/* NEW NATIVE CAMP LAYOUT LESSON ROUTES - THESE ARE THE ONLY LESSON ROUTES */}
+        <Route path="/lesson/:lessonId" element={<LessonRoom />} />
         <Route path="/lesson-room/:reservationId" element={<LessonRoom />} />
+        
+        {/* REDIRECT OLD VIDEO LESSON ROUTES TO NEW COMPONENT */}
+        <Route path="/video-lesson/:lessonId" element={<Navigate to={`/lesson/:lessonId`} replace />} />
+        
         <Route path="/settings" element={<Navigate to="/student/account" replace />} />
         <Route path="/messages" element={<Navigate to="/student/messages" replace />} />
         <Route path="/lessons" element={<Navigate to="/student/lessons" replace />} />
         <Route path="/student/book-lesson" element={<BrowseLessons />} />
         <Route path="/textbooks" element={<Navigate to="/student/book-lesson" replace />} />
-        <Route
-          path="/video-lesson/:lessonId"
-          element={
-            <ProtectedRoute>
-              <VideoLesson />
-            </ProtectedRoute>
-          }
-        />
+        
         <Route
           path="/teacher"
           element={

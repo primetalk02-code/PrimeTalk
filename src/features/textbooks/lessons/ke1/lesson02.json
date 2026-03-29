@@ -1,0 +1,82 @@
+{
+  "id": "ke1-lesson02",
+  "title": "Numbers and Counting",
+  "level": "beginner",
+  "duration": 30,
+  "textbook": "Key English 1",
+  "unit": 1,
+  "lessonNumber": 2,
+  "objectives": [
+    "Learn numbers from 1 to 10",
+    "Practice counting objects",
+    "Understand basic number usage in sentences"
+  ],
+  "vocabulary": [
+    {
+      "word": "One",
+      "translation": "一",
+      "pronunciation": "/wʌn/",
+      "example": "I have one apple.",
+      "audio": "/media/ke1/lesson02/placeholder.mp3"
+    },
+    {
+      "word": "Two",
+      "translation": "二",
+      "pronunciation": "/tuː/",
+      "example": "I have two pencils.",
+      "audio": "/media/ke1/lesson02/placeholder.mp3"
+    }
+  ],
+  "dialogues": [
+    {
+      "id": "dialogue1",
+      "title": "Counting Apples",
+      "lines": [
+        {
+          "speaker": "A",
+          "text": "How many apples do you have?",
+          "audio": "/media/ke1/lesson02/placeholder.mp3"
+        },
+        {
+          "speaker": "B",
+          "text": "I have two apples.",
+          "audio": "/media/ke1/lesson02/placeholder.mp3"
+        }
+      ]
+    }
+  ],
+  "exercises": [
+    {
+      "type": "matching",
+      "title": "Match the Number",
+      "instructions": "Match the English number with its Chinese translation",
+      "questions": [
+        {
+          "english": "One",
+          "chinese": "一",
+          "options": ["一", "二", "三"]
+        },
+        {
+          "english": "Two",
+          "chinese": "二",
+          "options": ["一", "二", "三"]
+        }
+      ]
+    }
+  ],
+  "media": {
+    "audio": {
+      "lesson_intro": "/media/ke1/lesson02/placeholder.mp3",
+      "vocabulary": "/media/ke1/lesson02/placeholder.mp3",
+      "dialogues": "/media/ke1/lesson02/placeholder.mp3"
+    },
+    "video": {
+      "lesson_video": "/media/ke1/lesson02/placeholder.mp4"
+    }
+  },
+  "metadata": {
+    "created_at": "2026-03-16T11:10:00Z",
+    "updated_at": "2026-03-16T11:10:00Z",
+    "version": "1.0.0"
+  }
+}

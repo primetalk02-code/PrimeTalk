@@ -1,314 +1,410 @@
-import { useEffect, useRef, useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabaseClient'
+import React, { useEffect, useState, useContext } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { JaaSMeeting } from '@jitsi/react-sdk';
+import { supabase } from '../lib/supabaseClient';
 
 export default function LessonRoom() {
-  const params = useParams()
-  const navigate = useNavigate()
-  const containerRef = useRef(null)
-  const [status, setStatus] = useState('Loading lesson...')
-  const [error, setError] = useState('')
-  const [lesson, setLesson] = useState(null)
-  const [isTeacher, setIsTeacher] = useState(false)
-  const [joined, setJoined] = useState(false)
-  const [lessonLoaded, setLessonLoaded] = useState(false)
+  const params = useParams();
+  const navigate = useNavigate();
+  const [lesson, setLesson] = useState(null);
+  const [isTeacher, setIsTeacher] = useState(false);
+  const [error, setError] = useState('');
+  const [isJitsiReady, setIsJitsiReady] = useState(false);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [newMessage, setNewMessage] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [vocabularyWords, setVocabularyWords] = useState([]);
+  const [participantCount, setParticipantCount] = useState(1); // Start with 1 (teacher)
 
-  const lessonId = params.lessonId ||
-    window.location.pathname.split('/').filter(Boolean).pop()
+  const lessonId = params.lessonId || params.reservationId ||
+    window.location.pathname.split('/').filter(Boolean).pop();
 
-  const stopAudio = () => {
-    if (window._lessonAudio) {
-      window._lessonAudio.pause()
-      window._lessonAudio.currentTime = 0
-      window._lessonAudio = null
-    }
-  }
-
-  const pollForActive = () => {
-    const poll = setInterval(async () => {
-      const { data } = await supabase
-        .from('lessons')
-        .select('status, teacher_token, room_url, room_name, student_token')
-        .eq('id', lessonId)
-        .single()
-
-      if (data?.status === 'active') {
-        clearInterval(poll)
-        const domain = import.meta.env.VITE_DAILY_DOMAIN || 'prime-talk.daily.co'
-        const roomName = data.room_name || `lesson-${lessonId}`
-        const roomUrl = data.room_url || `https://${domain}/${roomName}`
-        const token = data.student_token
-        setLesson(prev => ({ ...prev, ...data }))
-        loadDailyAndJoin(roomUrl, token)
-      } else if (data?.status === 'declined') {
-        clearInterval(poll)
-        setError('Teacher declined. Please go back and try again.')
-      }
-    }, 2000)
-  }
-
-  const initLesson = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) { navigate('/student/login'); return }
-
-      const { data: profile } = await supabase
-        .from('profiles').select('role').eq('id', user.id).single()
-      const teacher = profile?.role === 'teacher'
-      setIsTeacher(teacher)
-
-      const { data: lessonData, error: e } = await supabase
-        .from('lessons').select('*').eq('id', lessonId).single()
-
-      if (e || !lessonData) {
-        setError('Lesson not found. ID: ' + lessonId)
-        return
-      }
-
-      setLesson(lessonData)
-      setLessonLoaded(true)
-    } catch (e) {
-      setError('Error: ' + e.message)
-    }
-  }
-
-  const loadDailyAndJoin = (roomUrl, token) => {
-    setStatus('Connecting to video...')
-
-    const doJoin = () => {
-      // Wait for container to be in DOM
-      const tryJoin = (attempts = 0) => {
-        if (!containerRef.current) {
-          if (attempts < 10) {
-            setTimeout(() => tryJoin(attempts + 1), 300)
-          } else {
-            setError('Video container not ready. Please refresh.')
-          }
-          return
+  // Check if user is teacher or student
+  useEffect(() => {
+    const initUser = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) {
+          navigate('/student/login');
+          return;
         }
-        joinRoom(roomUrl, token)
-      }
-      tryJoin()
-    }
 
-    if (window.DailyIframe) {
-      doJoin()
-    } else {
-      // Remove existing script if any
-      const existing = document.querySelector('script[src*="daily-js"]')
-      if (existing) {
-        doJoin()
-        return
-      }
-      const script = document.createElement('script')
-      script.src = 'https://unpkg.com/@daily-co/daily-js'
-      script.async = true
-      script.onload = () => doJoin()
-      script.onerror = () => setError('Failed to load video library. Check your internet connection.')
-      document.head.appendChild(script)
-    }
-  }
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .single();
 
-  const joinRoom = (roomUrl, token) => {
-    try {
-      if (!containerRef.current) {
-        setError('Video container not ready.')
-        return
+        setIsTeacher(profile?.role === 'teacher');
+      } catch (e) {
+        setError('Error loading user: ' + e.message);
       }
-      // Destroy existing call if any
-      if (window._dailyCall) {
-        window._dailyCall.destroy().catch(() => {})
-        window._dailyCall = null
+    };
+
+    initUser();
+  }, [navigate]);
+
+  // Load lesson data
+  useEffect(() => {
+    const loadLesson = async () => {
+      if (!lessonId || lessonId === 'lesson') {
+        setError('No lesson ID found.');
+        return;
       }
-      const callFrame = window.DailyIframe.createFrame(
-        containerRef.current,
-        {
-          iframeStyle: {
-            position: 'absolute',
-            top: 0, left: 0,
-            width: '100%',
-            height: '100%',
-            border: 'none',
-          },
-          showLeaveButton: false,
-          showFullscreenButton: true,
+
+      try {
+        const { data: lessonData, error: e } = await supabase
+          .from('lessons')
+          .select('*')
+          .eq('id', lessonId)
+          .single();
+
+        if (e || !lessonData) {
+          setError('Lesson not found. ID: ' + lessonId);
+          return;
         }
-      )
-      window._dailyCall = callFrame
 
-      callFrame.on('joined-meeting', () => {
-        setStatus('')
-        setJoined(true)
-      })
+        setLesson(lessonData);
+      } catch (e) {
+        setError('Error loading lesson: ' + e.message);
+      }
+    };
 
-      callFrame.on('error', (e) => {
-        setError('Video error: ' + (e?.errorMsg || 'Unknown error'))
-      })
+    loadLesson();
+  }, [lessonId]);
 
-      callFrame.on('left-meeting', () => {
-        handleEndLesson()
-      })
+  // Handle Jitsi API ready
+  const handleJitsiApiReady = (api) => {
+    console.log('Jitsi API ready:', api);
+    setIsJitsiReady(true);
+    
+    // Store API instance globally for controls
+    window.jaasInstance = api;
+    
+    api.addEventListener('videoConferenceJoined', () => {
+      console.log('User joined the conference');
+    });
+  };
 
-      const opts = { url: roomUrl }
-      if (token) opts.token = token
-
-      callFrame.join(opts).catch(err => {
-        setError('Could not join video: ' + err.message)
-      })
-    } catch (e) {
-      setError('Video setup error: ' + e.message)
+  const handleSendMessage = (e) => {
+    e.preventDefault();
+    if (newMessage.trim()) {
+      setChatMessages([...chatMessages, {
+        id: Date.now(),
+        text: newMessage,
+        user: 'You',
+        timestamp: new Date().toLocaleTimeString()
+      }]);
+      setNewMessage('');
     }
-  }
+  };
 
   const handleEndLesson = async () => {
-    if (window._dailyCall) {
-      await window._dailyCall.leave().catch(() => {})
-      await window._dailyCall.destroy().catch(() => {})
-      window._dailyCall = null
-    }
     try {
+      if (window.jaasInstance) {
+        window.jaasInstance.executeCommand('hangup');
+      }
+      
       await supabase.from('lessons')
-        .update({ status: 'finished' }).eq('id', lessonId)
-    } catch (e) {}
-    navigate(isTeacher ? '/teacher/dashboard' : '/student/dashboard')
+        .update({ status: 'finished' })
+        .eq('id', lessonId);
+    } catch (e) {
+      console.error('Error ending lesson:', e);
+    }
+    
+    navigate(isTeacher ? '/teacher/dashboard' : '/student/dashboard');
+  };
+
+  const handleControlAction = (action) => {
+    if (!window.jaasInstance) return;
+    
+    switch (action) {
+      case 'toggleAudio':
+        window.jaasInstance.executeCommand('toggleAudio');
+        break;
+      case 'toggleVideo':
+        window.jaasInstance.executeCommand('toggleVideo');
+        break;
+      case 'nextPage':
+        setCurrentPage(prev => prev + 1);
+        break;
+      case 'vocabulary':
+        // Add sample vocabulary for demonstration
+        setVocabularyWords(prev => [...prev, {
+          word: 'Conversation',
+          definition: 'A talk, especially an informal one, between two or more people.'
+        }]);
+        break;
+      case 'saveNotes':
+        // Save notes functionality
+        console.log('Notes saved');
+        break;
+    }
+  };
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-gray-900 text-white flex flex-col">
+        <div className="h-14 bg-gray-800 flex items-center justify-between px-4 border-b border-gray-700">
+          <span className="text-blue-400 font-bold">🎓 Prime Talk</span>
+          <button
+            onClick={() => navigate(-1)}
+            className="bg-blue-600 hover:bg-blue-500 px-4 py-2 rounded"
+          >
+            ← Go Back
+          </button>
+        </div>
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center">
+            <div className="text-6xl mb-4">❌</div>
+            <p className="text-red-400 text-lg mb-4">{error}</p>
+          </div>
+        </div>
+      </div>
+    );
   }
 
-  useEffect(() => {
-    if (!lessonId || lessonId === 'lesson') {
-      setError('No lesson ID found.')
-      return
-    }
-    initLesson()
-    return () => {
-      stopAudio()
-      if (window._dailyCall) {
-        window._dailyCall.leave().catch(() => {})
-        window._dailyCall.destroy().catch(() => {})
-        window._dailyCall = null
-      }
-    }
-  }, [lessonId])
-
-  // Once lesson is loaded and container exists, start video
-  useEffect(() => {
-    if (!lessonLoaded || joined) return
-    if (!lesson) return
-    const domain = import.meta.env.VITE_DAILY_DOMAIN || 'prime-talk.daily.co'
-    const roomName = lesson.room_name || `lesson-${lessonId}`
-    const roomUrl = lesson.room_url || `https://${domain}/${roomName}`
-    const token = isTeacher ? lesson.teacher_token : lesson.student_token
-
-    if (isTeacher || lesson.status === 'active') {
-      loadDailyAndJoin(roomUrl, token)
-    } else {
-      setStatus('⏳ Waiting for teacher to accept...')
-      pollForActive()
-    }
-  }, [lessonLoaded])
+  if (!lesson) {
+    return (
+      <div className="min-h-screen bg-gray-900 text-white flex flex-col">
+        <div className="h-14 bg-gray-800 flex items-center justify-between px-4 border-b border-gray-700">
+          <span className="text-blue-400 font-bold">🎓 Prime Talk</span>
+        </div>
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center">
+            <div className="text-6xl mb-4">⏳</div>
+            <p className="text-gray-400">Loading lesson...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div style={{
-      width: '100vw',
-      height: '100vh',
-      background: '#0D1117',
-      display: 'flex',
-      flexDirection: 'column',
-      overflow: 'hidden',
-      fontFamily: 'system-ui, sans-serif',
-    }}>
+    <div className="min-h-screen bg-gray-900 text-white">
       {/* Header */}
-      <div style={{
-        height: '56px',
-        background: '#0F172A',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0 16px',
-        flexShrink: 0,
-        borderBottom: '1px solid rgba(255,255,255,0.08)',
-        zIndex: 10,
-      }}>
-        <span style={{ color: '#0EA5A0', fontWeight: 700, fontSize: '16px' }}>
-          🎓 Prime Talk
-        </span>
-        {lesson && (
-          <span style={{ color: '#94A3B8', fontSize: '12px' }}>
-            {lesson.duration}min · {lesson.textbook}
+      <div className="h-14 bg-gray-800 flex items-center justify-between px-4 border-b border-gray-700 sticky top-0 z-50">
+        <div className="flex items-center gap-4">
+          <span className="text-blue-400 font-bold">🎓 Prime Talk</span>
+          <span className="text-gray-400 text-sm">
+            {lesson.duration}min · {lesson.textbook || 'Lesson'}
           </span>
-        )}
-        <button onClick={handleEndLesson} style={{
-          background: '#EF4444', color: 'white', border: 'none',
-          borderRadius: '8px', padding: '8px 14px',
-          cursor: 'pointer', fontWeight: 600, fontSize: '13px',
-        }}>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-gray-400 text-sm">
+            {isTeacher ? 'Teacher View' : 'Student View'}
+          </span>
+          <button
+            onClick={handleEndLesson}
+            className="bg-red-600 hover:bg-red-500 px-4 py-2 rounded text-sm font-medium"
+          >
+            End Lesson
+          </button>
+        </div>
+      </div>
+
+      {/* Main Content Area - Responsive Layout */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* Desktop: Video on left, Mobile: Video on top */}
+        <div className="flex-1 bg-black relative">
+          <JaaSMeeting
+            domain="meet.jitsi.si"
+            roomName={lesson.room_name || `lesson-${lessonId}`}
+            jwt={isTeacher ? lesson.teacher_token : lesson.student_token}
+            configOverwrite={{
+              toolbarButtons: ['microphone', 'camera', 'hangup'],
+              filmstrip: { disabled: false, height: 60 },
+              videoQuality: { standard: { maxBitrate: 200000 } },
+              prejoinPageEnabled: false,
+              disableDeepLinking: true,
+              disableInviteFunctions: true,
+              disableRemoteMute: true,
+              disableModeratorIndicator: true
+            }}
+            interfaceConfigOverwrite={{
+              TOOLBAR_ALWAYS_VISIBLE: false,
+              SHOW_JITSI_WATERMARK: false,
+              VERTICAL_FILMSTRIP: true,
+              FILM_STRIP_MAX_HEIGHT: 60,
+              SHOW_WATERMARK_FOR_GUESTS: false,
+              SHOW_BRAND_WATERMARK: false,
+              SHOW_POWERED_BY: false,
+              TOOLBAR_BUTTONS: ['microphone', 'camera', 'hangup'],
+              VIDEO_LAYOUT_FIT: 'height'
+            }}
+            onApiReady={handleJitsiApiReady}
+            onParticipantJoined={() => setParticipantCount(prev => prev + 1)}
+            onParticipantLeft={() => setParticipantCount(prev => Math.max(1, prev - 1))}
+            style={{
+              height: '100%',
+              width: '100%',
+              border: 'none'
+            }}
+          />
+          
+          {/* Waiting State Overlay */}
+          {participantCount < 2 && (
+            <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50">
+              <p className="text-white text-xl">Waiting for student to join...</p>
+            </div>
+          )}
+          
+          {/* Compact Controls Overlay */}
+          <div className="absolute bottom-2 left-2 right-2 bg-black bg-opacity-50 rounded p-2">
+            <div className="flex justify-center space-x-2">
+              <button
+                onClick={() => handleControlAction('toggleAudio')}
+                className="bg-gray-700 hover:bg-gray-600 px-3 py-1 rounded text-sm"
+              >
+                Mic
+              </button>
+              <button
+                onClick={() => handleControlAction('toggleVideo')}
+                className="bg-gray-700 hover:bg-gray-600 px-3 py-1 rounded text-sm"
+              >
+                Cam
+              </button>
+              <button
+                onClick={handleEndLesson}
+                className="bg-red-600 hover:bg-red-500 px-3 py-1 rounded text-sm"
+              >
+                End
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Lesson Materials - Desktop: Right side, Mobile: Below video */}
+        <div className="w-96 bg-gray-800 border-l border-gray-700 overflow-hidden flex flex-col">
+          {/* Lesson Content Area */}
+          <div className="flex-1 overflow-y-auto p-4">
+            <div className="max-w-md mx-auto">
+              <h1 className="text-xl font-bold mb-4">Lesson Materials</h1>
+              
+              {/* Lesson Content */}
+              <div className="bg-white text-black p-4 rounded-lg shadow-lg mb-4">
+                <h2 className="text-lg font-semibold mb-2">Today's Topic</h2>
+                <p className="text-gray-700 mb-4">
+                  Welcome to your English lesson! This is the textbook area where you can view 
+                  lesson materials, read passages, and follow along with the content.
+                </p>
+                
+                <div className="space-y-4">
+                  <div className="border-b pb-4">
+                    <h3 className="text-md font-semibold mb-2">Learning Objectives</h3>
+                    <ul className="list-disc list-inside text-gray-600 space-y-1">
+                      <li>Practice everyday conversation phrases</li>
+                      <li>Improve pronunciation and intonation</li>
+                      <li>Build confidence in speaking</li>
+                    </ul>
+                  </div>
+                  
+                  <div>
+                    <h3 className="text-md font-semibold mb-2">Conversation Practice</h3>
+                    <div className="bg-gray-100 p-4 rounded">
+                      <p className="text-gray-800 font-medium">Teacher:</p>
+                      <p className="text-gray-700">"How was your weekend?"</p>
+                      <p className="text-gray-800 font-medium mt-2">Student:</p>
+                      <p className="text-gray-700">"It was great, thank you! I went to the park."</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Vocabulary Section */}
+              <div className="bg-gray-700 rounded-lg p-4 mb-4">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="font-semibold">Vocabulary</h3>
+                  <button
+                    onClick={() => handleControlAction('vocabulary')}
+                    className="text-gray-400 hover:text-white text-sm"
+                  >
+                    Add Word
+                  </button>
+                </div>
+                
+                <div className="space-y-2 max-h-32 overflow-y-auto">
+                  {vocabularyWords.length === 0 ? (
+                    <p className="text-gray-400 text-sm">No vocabulary saved yet. Click "Add Word" to start building your vocabulary list.</p>
+                  ) : (
+                    vocabularyWords.map((word, index) => (
+                      <div key={index} className="bg-gray-600 p-2 rounded">
+                        <div className="flex justify-between text-xs text-gray-300 mb-1">
+                          <span className="font-medium">{word.word}</span>
+                        </div>
+                        <p className="text-sm">{word.definition}</p>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {/* Chat Section */}
+              <div className="bg-gray-700 rounded-lg p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="font-semibold">Chat</h3>
+                </div>
+                
+                <div className="space-y-2 max-h-32 overflow-y-auto mb-3">
+                  {chatMessages.map((message) => (
+                    <div key={message.id} className="bg-gray-600 p-2 rounded">
+                      <div className="flex justify-between text-xs text-gray-300 mb-1">
+                        <span>{message.user}</span>
+                        <span>{message.timestamp}</span>
+                      </div>
+                      <p className="text-sm">{message.text}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <form onSubmit={handleSendMessage} className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newMessage}
+                    onChange={(e) => setNewMessage(e.target.value)}
+                    placeholder="Type a message..."
+                    className="flex-1 bg-gray-600 text-white px-2 py-1 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  />
+                  <button
+                    type="submit"
+                    className="bg-blue-600 hover:bg-blue-500 px-3 py-1 rounded text-sm"
+                  >
+                    Send
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Fixed Bottom Controls Bar */}
+      <div className="h-16 bg-gray-800 border-t border-gray-700 flex items-center justify-center space-x-4 sticky bottom-0 z-50">
+        <button
+          onClick={() => handleControlAction('saveNotes')}
+          className="bg-blue-600 hover:bg-blue-500 px-4 py-2 rounded text-sm font-medium"
+        >
+          Save Notes
+        </button>
+        <button
+          onClick={() => handleControlAction('nextPage')}
+          className="bg-green-600 hover:bg-green-500 px-4 py-2 rounded text-sm font-medium"
+        >
+          Next Page
+        </button>
+        <button
+          onClick={() => handleControlAction('vocabulary')}
+          className="bg-purple-600 hover:bg-purple-500 px-4 py-2 rounded text-sm font-medium"
+        >
+          Vocabulary
+        </button>
+        <button
+          onClick={handleEndLesson}
+          className="bg-red-600 hover:bg-red-500 px-4 py-2 rounded text-sm font-medium"
+        >
           End Lesson
         </button>
       </div>
-
-      {/* Video container */}
-      <div style={{
-        flex: 1,
-        position: 'relative',
-        overflow: 'hidden',
-        background: '#0D1117',
-      }}>
-        {/* Status overlay */}
-        {(status || error) && (
-          <div style={{
-            position: 'absolute', inset: 0,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            flexDirection: 'column', gap: '16px',
-            zIndex: 5, background: '#0D1117', padding: '20px',
-          }}>
-            {error ? (
-              <>
-                <div style={{ fontSize: '48px' }}>❌</div>
-                <p style={{
-                  color: '#EF4444', fontSize: '15px',
-                  textAlign: 'center', maxWidth: '300px', margin: 0,
-                }}>
-                  {error}
-                </p>
-                <button onClick={() => navigate(-1)} style={{
-                  background: '#0EA5A0', color: 'white', border: 'none',
-                  borderRadius: '8px', padding: '10px 24px',
-                  cursor: 'pointer', fontWeight: 600,
-                }}>
-                  ← Go Back
-                </button>
-              </>
-            ) : (
-              <>
-                <div style={{ fontSize: '48px' }}>
-                  {status.includes('Waiting') ? '⏳' : '📡'}
-                </div>
-                <p style={{
-                  color: '#94A3B8', fontSize: '16px',
-                  margin: 0, textAlign: 'center',
-                }}>
-                  {status}
-                </p>
-                {status.includes('Waiting') && (
-                  <p style={{ color: '#475569', fontSize: '13px', margin: 0 }}>
-                    Stay on this page — you'll join automatically
-                  </p>
-                )}
-              </>
-            )}
-          </div>
-        )}
-
-        {/* Daily.co iframe mounts here */}
-        <div
-          ref={containerRef}
-          style={{
-            position: 'absolute',
-            top: 0, left: 0,
-            width: '100%',
-            height: '100%',
-          }}
-        />
-      </div>
     </div>
-  )
+  );
 }
